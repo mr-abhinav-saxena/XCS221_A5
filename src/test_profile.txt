@@ -1,0 +1,31 @@
+# Unit limit per quarter.
+minUnits 0
+maxUnits 4
+
+# These are the quarters that I need to fill. It is assumed that
+# the quarters are sorted in chronological order.
+register Win2026
+register Spr2026
+register Sum2026
+register Aut2026
+register Win2027
+register Spr2027
+register Sum2027
+register Aut2027
+register Win2028
+register Spr2028
+register Sum2028
+register Aut2028
+
+# Courses I've already taken
+taken CS124 # Required for CS224N
+
+# Courses that I'm requesting
+# Courses with weight 1 are not getting assigned because no assignment also takes weight 1
+# No assignment is allowed because minUnits for a quarter is mentioned as 0
+# Interestingly, assignments are happening in reverse chronological order (last quarter assigned first)
+request CS221 weight 1.1 #weight 1 # Required for CS224N (getting assigned with weight 1 because it is pre-requisite for CS224N which has weight 4. When CS224N is also changed to 1 both CS221 and CS224N are being skipped)
+request CS229 weight 1.1 #weight 1 # Not gettting assigned with weight 1
+request CS224N weight 4.1 #weight 4
+request CS224W after CS224N weight 3.1 #weight 3
+request CS231A weight 2.1 #weight 2

@@ -1,0 +1,20 @@
+# Unit limit per quarter.
+minUnits 1
+maxUnits 4
+
+# These are the quarters that I need to fill. It is assumed that
+# the quarters are sorted in chronological order.
+register Win2026
+register Aut2026
+register Aut2027
+register Aut2028
+
+# Courses I've already taken
+taken CS124 # Required for CS224N
+
+# Courses that I'm requesting
+request CS221 weight 1 # Required for CS224N
+request CS229 weight 1 # This is not assigned because it is offered only in Automn and other courses competing for Autumn slots have higher weights / priority
+request CS224N weight 3
+request CS224W weight 2
+request CS231A weight 1

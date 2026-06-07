@@ -12,6 +12,14 @@ def create_chain_csp(n):
     csp = util.CSP()
     # Problem 0c
     # ### START CODE HERE ###
+    for var in variables:
+        csp.add_variable(var, domain)
+
+    for i in range(1,len(variables)):
+        var1 = variables[i-1]
+        var2 = variables[i]
+        csp.add_binary_factor(var1, var2, lambda x, y: 1 if x != y else 0)
+
     # ### END CODE HERE ###
     return csp
 
@@ -32,6 +40,25 @@ def create_nqueens_csp(n = 8):
     csp = util.CSP()
     # Problem 1a
     # ### START CODE HERE ###
+    domain = list(range(1, n+1))  # possible rows / columns for each queen (1,2,...,n)
+    variables = ['Q%d'%i for i in range(1, n+1)] # queens named Q1, Q2, ..., Qn
+    for var in variables:
+        csp.add_variable(var, domain)
+    
+    for i in range(len(variables)):
+        for j in range(i+1, len(variables)):
+            var1 = variables[i]
+            var2 = variables[j]
+            # Constraint for two queens: they cannot be in the same row or column or diagonal:
+            def constraint(x, y, col1=i+1, col2=j+1):
+                if x == y:  # same row
+                    return 0
+                if col1 == col2:  # same column
+                    return 0
+                if abs(x - y) == abs(col1 - col2):  # same diagonal
+                    return 0
+                return 1
+            csp.add_binary_factor(var1, var2, constraint)
     # ### END CODE HERE ###
     return csp
 
@@ -164,9 +191,31 @@ class BacktrackingSearch():
                     self.numOptimalAssignments += 1
                 else:
                     self.numOptimalAssignments = 1
-                self.optimalWeight = weight
+                # -------------------------------------------------
+                # REPLACING THIS PART TO MAKE A CORRECTION IN CODE
+                    # When the course can get assigned to several quarters indistinctly,
+                    # then it chooses the last one. Ideally,it should be assigned to the
+                    # first available quarter. So we need to change the order of assignment here.
 
-                self.optimalAssignment = newAssignment
+                #self.optimalWeight = weight
+                #self.optimalAssignment = newAssignment
+                
+                # -------------------------------------------------
+
+                # -------------------------------------------------
+                # NOW THIS IS THE CORRECTED PART
+                    # Now the course gets assigned to the first available quarter
+                    # whenever an optimal solution is found.
+                self.optimalAssignment = (
+                    newAssignment
+                    if weight > self.optimalWeight
+                    else self.optimalAssignment
+                )
+                
+                self.optimalWeight = weight
+                # -------------------------------------------------
+
+
                 if self.firstAssignmentNumOperations == 0:
                     self.firstAssignmentNumOperations = self.numOperations
             return
@@ -231,6 +280,16 @@ class BacktrackingSearch():
             # Hint: for ties, choose the variable with lowest index in self.csp.variables
             pass
             # ### START CODE HERE ###
+            unassigned_vars = [var for var in self.csp.variables if var not in assignment]
+            smallest_domain_size = float('inf')
+            selected_var = None
+            for var in unassigned_vars:
+                valid_values_count = sum(1 for val in self.domains[var] if self.get_delta_weight(assignment, var, val) > 0)
+                if valid_values_count < smallest_domain_size:
+                    smallest_domain_size = valid_values_count
+                    selected_var = var
+                    # If tie, the first one encountered will be selected due to the order in unassigned_vars
+            return selected_var
             # ### END CODE HERE ###
 
     def arc_consistency_check(self, var):
@@ -248,7 +307,7 @@ class BacktrackingSearch():
                 # Note: in our implementation, it's actually unnecessary to check unary factors,
                 #       because in get_delta_weight() unary factors are always checked.
                 if (self.csp.unaryFactors[var1] and self.csp.unaryFactors[var1][val1] == 0) or \
-                    all(factor[val1][val2] == 0 for val2 in self.domains[var2]):
+                    all(factor[val1][val2] == 0 for val2 in self.domains[var2]): # no possible value in var2
                     self.domains[var1].remove(val1)
                     removed = True
             return removed
@@ -257,8 +316,8 @@ class BacktrackingSearch():
         while len(queue) > 0:
             var1, var2 = queue.pop(0)
             if remove_inconsistent_values(var1, var2):
-                for var3 in self.csp.get_neighbor_vars(var1):
-                    queue.append((var3, var1))
+                for var3 in self.csp.get_neighbor_vars(var1): # add neighbors back to the queue
+                    queue.append((var3, var1)) # because var1's neighbors need to be re-checked
 
 def get_sum_variable(csp, name, variables, maxSum):
     """
@@ -282,6 +341,57 @@ def get_sum_variable(csp, name, variables, maxSum):
     """
     pass
     # ### START CODE HERE ###
+    # Create a new variable with domain [0, maxSum]
+    result = ('sum', name, 'final')
+    csp.add_variable(result, range(0, maxSum + 1))
+
+    # If no input variable, result should be 0
+    if len(variables) == 0:
+        csp.add_unary_factor(result, lambda val: val==0)
+        return result
+    if not variables:
+        return result
+    # OTHERWISE, we need to create auxiliary variables and factors
+
+    # Let the input be n variables X0, X1, ..., Xn.
+    # After adding auxiliary variables, the factor graph will look like this:
+    #
+    # ^--A0 --*-- A1 --*-- ... --*-- An --*-- result--^^
+    #    |        |                  |
+    #    *        *                  *
+    #    |        |                  |
+    #    X0       X1                 Xn
+    #
+    # where each "--*--" is a binary constraint and "--^" and "--^^" are unary
+    # constraints. The "--^^" constraint will be added by the caller.
+    
+    A = []  # auxiliary variables
+    for i, X_i in enumerate(variables):
+        # create auxiliary variable for variable i
+        # use systematic naming to avoid naming collision
+        domain_X_i = csp.values[X_i]
+        A_i = ('sum', name, i)     
+        A.append(A_i)
+        # domain values:
+        # each value is a tuple (sum_so_far from prev aux var, input from X_i)
+        domain_A_i = [(a_input, x_input) for a_input in range(0,maxSum + 1) for x_input in domain_X_i] 
+        csp.add_variable(A[i], domain_A_i)
+
+        # Incorporate information from X_i using binary factor
+        csp.add_binary_factor(A[i], X_i, lambda a_val, x_val: a_val[1] == x_val)
+
+        if i == 0:
+            # Incorporate information from A_(i-1)
+            # For A_0, there is no previous auxiliary variable. Use unary factor for constraint satisfaction
+            csp.add_unary_factor(A[i], lambda a_val: a_val[0] == 0)
+        else:
+            # For A_i, Incorporate information from A_(i-1) using binary factor
+            csp.add_binary_factor(A[i], A[i-1], lambda a_curr_val, a_prev_val: a_curr_val[0] == a_prev_val[0] + a_prev_val[1])
+
+    # Finally, link the last auxiliary variable to the result variable
+    csp.add_binary_factor(result, A[-1], lambda result_val, a_last_val: result_val == a_last_val[0] + a_last_val[1])
+
+    return result
     # ### END CODE HERE ###
 
 # importing get_or_variable helper function from util
@@ -375,6 +485,13 @@ class SchedulingCSPConstructor():
         #Hint: If a request doesn't specify the quarter(s), do nothing.
         pass
         # ### START CODE HERE ###
+        for request in self.profile.requests:
+            if not request.quarters:  # No specific quarters requested
+                continue
+            for quarter in self.profile.quarters:
+                if quarter not in request.quarters: # If the quarter is not in the requested quarters
+                    # Add unary factor to set the variable to None for that quarter
+                    csp.add_unary_factor((request, quarter), lambda cid: cid is None)
         # ### END CODE HERE ###
 
     def add_request_weights(self, csp):
@@ -453,6 +570,30 @@ class SchedulingCSPConstructor():
         #         be enforced by the constraints added by add_quarter_constraints
         pass
         # ### START CODE HERE ###
+        for quarter in self.profile.quarters:
+            unit_vars = []  # to store all (courseId, quarter) variables for this quarter
+            # For each request, create (courseId, quarter) variables for all possible courses
+            for request in self.profile.requests:
+                for cid in request.cids:
+                    course = self.bulletin.courses[cid]
+
+                    # Define variables (cid, quarter)
+                    unit_var_name = (cid, quarter)
+                    unit_vars.append(unit_var_name)
+
+                    # Variable domain should have 0 (if course is not taken) and values from minUnits to maxUnits
+                    unit_var_domain = [0] + list(range(course.minUnits, course.maxUnits + 1))
+                    csp.add_variable(unit_var_name, unit_var_domain)
+                    
+                    # Link the unit variable with the (request, quarter) variable with constraint factor
+                    csp.add_binary_factor((request, quarter), unit_var_name, lambda assigned_cid, unit_val: unit_val > 0 if assigned_cid == cid else unit_val == 0)
+
+            # Now add the sum variable constraint for total units
+            sum_var = get_sum_variable(csp, f'total_units_{quarter}', unit_vars, self.profile.maxUnits)
+
+            # Add unary factor to enforce minUnits and maxUnits constraints
+            csp.add_unary_factor(sum_var, lambda total_units: self.profile.minUnits <= total_units <= self.profile.maxUnits)
+        
         # ### END CODE HERE ###
 
     def add_all_additional_constraints(self, csp):
